@@ -198,8 +198,8 @@ which property holds the choices.
 its own layout. Both kits render the simple case from `options`. A `RadioItem` outside a `RadioGroup` is
 disabled and never checked: alone it has no question to answer.
 
-A required `Checkbox` or `Switch` must be checked. See
-[08-validation.md](08-validation.md#the-rule-catalogue).
+A required `Checkbox` or `Switch` must be checked. A required `Select` or `RadioGroup` whose choices
+are Yes and No accepts No. See [08-validation.md](08-validation.md#the-rule-catalogue).
 
 ### Feedback
 
