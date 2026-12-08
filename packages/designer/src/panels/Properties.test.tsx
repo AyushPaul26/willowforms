@@ -433,6 +433,7 @@ describe('the colour editor', () => {
     const text = screen.getByLabelText('Tint')
 
     await user.type(text, 'var(--brand)')
+    await user.tab()
 
     expect(latest()?.props['tint']).toEqual({ kind: 'static', value: 'var(--brand)' })
   })
@@ -440,8 +441,9 @@ describe('the colour editor', () => {
   it('shows a hex value in the swatch', async () => {
     const { user } = await open()
     await user.type(screen.getByLabelText('Tint'), '#336699')
+    await user.tab()
 
-    expect(screen.getByLabelText('Pick a colour')).toHaveProperty('value', '#336699')
+    expect(screen.getByLabelText('Choose tint')).toHaveProperty('value', '#336699')
   })
 
   it('leaves a value it cannot represent exactly where it was', async () => {
@@ -450,6 +452,7 @@ describe('the colour editor', () => {
     const { user, latest } = await open()
     const text = screen.getByLabelText('Tint')
     await user.type(text, 'transparent')
+    await user.tab()
 
     expect(text).toHaveProperty('value', 'transparent')
     expect(latest()?.props['tint']).toEqual({ kind: 'static', value: 'transparent' })
@@ -458,16 +461,29 @@ describe('the colour editor', () => {
   it('writes the hex through when somebody uses the swatch', async () => {
     const { user, latest } = await open()
     await user.type(screen.getByLabelText('Tint'), 'transparent')
+    await user.tab()
 
-    fireEvent.change(screen.getByLabelText('Pick a colour'), { target: { value: '#ff0000' } })
+    fireEvent.change(screen.getByLabelText('Choose tint'), { target: { value: '#ff0000' } })
 
     expect(latest()?.props['tint']).toEqual({ kind: 'static', value: '#ff0000' })
     expect(screen.getByRole('textbox', { name: /^Tint/ })).toHaveProperty('value', '#ff0000')
   })
 
+  it('keeps a gradient, which a kit background may hold', async () => {
+    const { user, latest } = await open()
+    await user.type(screen.getByLabelText('Tint'), 'linear-gradient(red, blue)')
+    await user.tab()
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(latest()?.props['tint']).toEqual({
+      kind: 'static',
+      value: 'linear-gradient(red, blue)',
+    })
+  })
+
   it('names the swatch, since the row label belongs to the text field', async () => {
     await open()
-    expect(screen.getByLabelText('Pick a colour')).toBeTruthy()
+    expect(screen.getByLabelText('Choose tint')).toBeTruthy()
   })
 })
 

@@ -346,15 +346,46 @@ function Color({
   onChange: (value: string) => void
 }): ReactNode {
   const id = useId()
+  return (
+    <div className="fs-style-tools__field">
+      <label htmlFor={id}>{label}</label>
+      <ColorInput id={id} label={label} value={value} colourOnly onChange={onChange} />
+    </div>
+  )
+}
+
+// eslint-disable-next-line no-restricted-syntax -- the one definition; the rule refuses copies.
+export function ColorInput({
+  id,
+  label,
+  value,
+  colourOnly,
+  onChange,
+}: {
+  id: string
+  /** Names the swatch, since the visible label belongs to the text box. */
+  label: string
+  value: string
+  /**
+   * Refuses what `color` cannot hold. A kit property may take more: a Box background holds a
+   * gradient, so the property panel leaves this off.
+   */
+  colourOnly?: boolean
+  onChange: (value: string) => void
+}): ReactNode {
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
   if (seen !== value) {
     setSeen(value)
     setDraft(value)
   }
-  const css = typeof document === 'undefined' ? undefined : document.createElement('span').style
+  const css =
+    !colourOnly || typeof document === 'undefined'
+      ? undefined
+      : document.createElement('span').style
   if (css) css.color = draft
-  const valid = !draft || (Boolean(css?.color) && Boolean(safeDeclarations('color:' + draft)))
+  const valid =
+    !colourOnly || !draft || (Boolean(css?.color) && Boolean(safeDeclarations('color:' + draft)))
   const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value)
   const swatch = /^#[\da-f]{6}$/i.test(value)
     ? value
@@ -369,8 +400,7 @@ function Color({
     if (valid && draft !== value) onChange(draft)
   }
   return (
-    <div className="fs-style-tools__field">
-      <label htmlFor={id}>{label}</label>
+    <>
       <div className="fs-color">
         <input
           id={id}
@@ -397,10 +427,10 @@ function Color({
         />
       </div>
       {!valid && (
-        <span id={id + '-error'} role="alert">
+        <span id={id + '-error'} className="fs-prop-row__error" role="alert">
           Enter a color name or choose a color.
         </span>
       )}
-    </div>
+    </>
   )
 }

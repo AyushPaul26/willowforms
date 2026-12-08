@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
 import type { FieldSchema, JsonValue, ValidationKey, ValidationRule } from '@willowforms/core'
 import {
@@ -12,7 +12,8 @@ import {
 import { choicesOf } from '../store.js'
 import type { DesignerApi } from '../store.js'
 import { TranslationEditor, translationKey } from './Binding.js'
-import { ConditionEditor, emptyCondition, guardMode } from './ConditionEditor.js'
+import { DraftInput } from './DraftInput.js'
+import { GuardRow } from './GuardRow.js'
 import { EvaluatorNote, evaluatorNoteId } from './EvaluatorNote.js'
 import { RemoveButton } from './RemoveButton.js'
 
@@ -461,44 +462,22 @@ function NumberField({
   value: number
   onCommit: (next: number) => void
 }): ReactNode {
-  const text = String(value)
-  const [draft, setDraft] = useState(text)
-  const [committed, setCommitted] = useState(text)
-
-  if (text !== committed) {
-    setCommitted(text)
-    setDraft(text)
-  }
-
-  const commit = (): void => {
-    const next = Number(draft)
-    if (draft.trim() === '' || !Number.isFinite(next)) {
-      setDraft(text)
-      return
-    }
-
-    setCommitted(String(next))
-    setDraft(String(next))
-    onCommit(next)
-  }
-
   return (
-    <input
+    <DraftInput
       id={id}
       type="number"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          commit()
-        }
-        if (e.key === 'Escape') setDraft(text)
+      value={String(value)}
+      normalize={(draft) => (isNumber(draft) ? String(Number(draft)) : draft)}
+      onCommit={(draft) => {
+        if (!isNumber(draft)) return { ok: false, reason: '' }
+        onCommit(Number(draft))
+        return { ok: true }
       }}
     />
   )
 }
+
+const isNumber = (text: string): boolean => text.trim() !== '' && Number.isFinite(Number(text))
 
 function RuleRow({
   rule,
@@ -627,13 +606,20 @@ function RuleRow({
           onChange={onChange}
         />
 
-        <RuleGuard
-          id={id + '-when'}
-          label={label}
-          rule={rule}
+        <GuardRow
+          label="Apply when"
+          subject={label}
+          unrecognised="Always (unrecognised guard)"
+          expressionLabel="Guard"
+          withoutEvaluator="the rule is skipped, so it never fails a form."
+          value={rule.when}
           dataKeys={dataKeys}
           rowDataKeys={rowDataKeys}
-          onChange={onChange}
+          onChange={(when) => {
+            if (when !== undefined) return onChange({ ...rule, when })
+            const { when: _removed, ...rest } = rule
+            onChange(rest)
+          }}
         />
       </div>
     </li>
@@ -739,98 +725,6 @@ function RuleMessage({
             onTranslate={onTranslate}
             batch={batch}
           />
-        )}
-      </div>
-    </div>
-  )
-}
-
-function RuleGuard({
-  id,
-  label,
-  rule,
-  dataKeys,
-  rowDataKeys,
-  onChange,
-}: {
-  id: string
-  label: string
-  rule: ValidationRule
-  dataKeys: string[]
-  rowDataKeys?: string[] | undefined
-  onChange: (rule: ValidationRule) => void
-}): ReactNode {
-  const when = rule.when
-  const mode = guardMode(when)
-
-  const setWhen = (next: ValidationRule['when']): void => {
-    if (next !== undefined) {
-      onChange({ ...rule, when: next })
-      return
-    }
-    const { when: _removed, ...rest } = rule
-    onChange(rest)
-  }
-
-  return (
-    <div
-      className={
-        'fs-prop-row' + (mode === 'condition' || mode === 'computed' ? ' fs-prop-row--wide' : '')
-      }
-    >
-      <label htmlFor={id}>Apply when</label>
-      <div className="fs-prop-row__control">
-        <select
-          id={id}
-          value={mode}
-          onChange={(event) => {
-            const next = event.target.value
-            if (next === 'always') return setWhen(undefined)
-            if (next === 'never') return setWhen({ kind: 'static', value: false })
-            if (next === 'computed') return setWhen({ kind: 'computed', expression: '' })
-            if (next !== 'condition') return
-
-            const rowKey = rowDataKeys?.[0]
-            const formKey = dataKeys[0]
-            if (rowKey) setWhen({ kind: 'condition', condition: emptyCondition(rowKey, 'row') })
-            else if (formKey) setWhen({ kind: 'condition', condition: emptyCondition(formKey) })
-          }}
-        >
-          <option value="always">Always</option>
-          <option value="never">Never</option>
-          <option value="condition" disabled={(rowDataKeys?.length ?? 0) + dataKeys.length === 0}>
-            A condition
-          </option>
-          <option value="computed">An expression</option>
-          {mode === 'other' && <option value="other">Always (unrecognised guard)</option>}
-        </select>
-
-        {when?.kind === 'condition' && (
-          <ConditionEditor
-            id={id + '-condition'}
-            subject={label}
-            value={when.condition}
-            dataKeys={dataKeys}
-            rowDataKeys={rowDataKeys}
-            onChange={(condition) => setWhen({ kind: 'condition', condition })}
-          />
-        )}
-
-        {when?.kind === 'computed' && (
-          <>
-            <textarea
-              id={id + '-computed'}
-              aria-label="Guard expression"
-              aria-describedby={evaluatorNoteId(id + '-computed')}
-              rows={2}
-              value={when.expression}
-              onChange={(event) => setWhen({ kind: 'computed', expression: event.target.value })}
-            />
-            <EvaluatorNote
-              fieldId={id + '-computed'}
-              withoutEvaluator="the rule is skipped, so it never fails a form."
-            />
-          </>
         )}
       </div>
     </div>
