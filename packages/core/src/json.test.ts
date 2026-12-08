@@ -401,6 +401,23 @@ describe('the two option functions as actual inverses', () => {
   })
 })
 
+describe('options whose values are objects or arrays', () => {
+  const options: JsonValue[] = [
+    { label: 'A', value: { a: 1 } },
+    { label: 'B', value: { b: 2 } },
+    { label: 'C', value: [3] },
+  ]
+
+  it('resolves each rendered value to its own declared value', () => {
+    const rendered = options.map((option, index) => optionEntry(option, index, options).value)
+    expect(rendered.map((value) => optionValue(options, value))).toEqual([{ a: 1 }, { b: 2 }, [3]])
+  })
+
+  it('resolves the empty placeholder to nothing', () => {
+    expect(optionValue(options, '')).toBe('')
+  })
+})
+
 describe('option fields read as own properties', () => {
   it('ignores a value inherited from an option prototype', () => {
     const polluted = { value: 'polluted' }
