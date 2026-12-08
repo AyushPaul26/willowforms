@@ -304,18 +304,24 @@ describe('the specification index', () => {
 const CONTRACT_RULES = 27
 
 /**
- * And how many are driven per kit from outside the per-kit block, directly through
- * `KITS` or through a table built from it. They are obligations too: each fails a kit
+ * And how many are driven per kit from outside the per-kit block: directly through
+ * `KITS`, through a table built from it, or in a further `describe.each(KITS)` block. They are obligations too: each fails a kit
  * by name.
  *
  * The `_CASES` naming matters: a rule written as `it.each(KITS.flatMap(...))` inline
  * matches neither half of the pattern below, so it would be an obligation this count
  * never sees.
  */
-const CONTRACT_RULES_PER_KIT = 26
+const CONTRACT_RULES_PER_KIT = 32
 
 /** Courtesies these two kits keep, not obligations on a third-party kit. */
 const NOT_OBLIGATIONS = ['the two kits in this repository agree', 'a default copied between kits']
+
+/** Where the next top-level block starts, whether `describe(` or `describe.each(`. */
+function nextDescribe(text: string, from: number): number {
+  const found = text.slice(from).search(/\ndescribe[(.]/)
+  return found === -1 ? -1 : from + found
+}
 
 describe('the kit contract table', () => {
   it('has one row for every rule the contract suite runs', () => {
@@ -331,7 +337,7 @@ describe('the kit contract table', () => {
     // To the next top-level `describe`, not the end of the file: the describes
     // after the per-kit block are not obligations on a kit.
     const fromKits = suite.slice(suite.indexOf('describe.each(KITS)'))
-    const nextBlock = fromKits.indexOf('\ndescribe(')
+    const nextBlock = nextDescribe(fromKits, 0)
     const rules = nextBlock === -1 ? fromKits : fromKits.slice(0, nextBlock)
     const cases = [...rules.matchAll(/^\s+it(?:\.each)?\(/gm)].length
 
@@ -343,18 +349,30 @@ describe('the kit contract table', () => {
     const suite = read('test/kit-contract.test.tsx')
 
     const blockAt = suite.indexOf('describe.each(KITS)')
-    const blockEnds = suite.indexOf('\ndescribe(', blockAt)
+    const blockEnds = nextDescribe(suite, blockAt)
     let outside = suite.slice(0, blockAt) + (blockEnds === -1 ? '' : suite.slice(blockEnds))
     for (const name of NOT_OBLIGATIONS) {
       const at = outside.indexOf("describe('" + name)
       if (at === -1) continue
-      const next = outside.indexOf('\ndescribe(', at)
+      const next = nextDescribe(outside, at)
       outside = outside.slice(0, at) + (next === -1 ? '' : outside.slice(next))
+    }
+
+    // A further `describe.each(KITS)` block runs each of its cases against every
+    // kit, so each is a rule of its own.
+    let inKitBlocks = 0
+    for (let at = outside.indexOf('\ndescribe.each(KITS)'); at !== -1;) {
+      const next = nextDescribe(outside, at + 1)
+      const end = next === -1 ? outside.length : next
+      inKitBlocks += [...outside.slice(at, end).matchAll(/^\s+it(?:\.each)?\(/gm)].length
+      outside = outside.slice(0, at) + outside.slice(end)
+      at = outside.indexOf('\ndescribe.each(KITS)')
     }
 
     // `KITS` directly, or a table built from it: `LIST_CASES` and `VALUE_CASES`
     // are `KITS.flatMap(...)`, so each of their rows is a kit failing by name.
-    const cases = [...outside.matchAll(/it\.each\((?:KITS|[A-Z_]+_CASES)\)\(/g)].length
+    const cases =
+      inKitBlocks + [...outside.matchAll(/it\.each\((?:KITS|[A-Z_]+_CASES)\)\(/g)].length
     expect(cases, 'no per-kit rules were found outside the block').toBeGreaterThan(0)
     expect(
       cases,
