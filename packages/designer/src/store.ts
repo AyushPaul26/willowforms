@@ -332,15 +332,21 @@ function repointNodeData(
       ? {
           schema: {
             ...node.schema,
-            validations: node.schema.validations.map((rule) => ({
-              ...rule,
-              ...((rule.key === 'matches' || rule.key === 'after') &&
-              rule.field === from &&
-              (rule.scope ?? 'form') === scope
-                ? { field: to }
-                : {}),
-              ...(rule.when ? { when: binding(rule.when) } : {}),
-            })),
+            // A host's document is ungated. An entry that is not a rule object is kept: core
+            // fails every answer under it, so dropping it would loosen the form.
+            validations: node.schema.validations.map((rule) =>
+              typeof rule === 'object' && rule !== null && !Array.isArray(rule)
+                ? {
+                    ...rule,
+                    ...((rule.key === 'matches' || rule.key === 'after') &&
+                    rule.field === from &&
+                    (rule.scope ?? 'form') === scope
+                      ? { field: to }
+                      : {}),
+                    ...(rule.when ? { when: binding(rule.when) } : {}),
+                  }
+                : rule,
+            ),
           },
         }
       : {}),
@@ -510,7 +516,9 @@ export function useDesigner(initial: FormDocument): DesignerApi {
           ':' +
           String(schema?.autoValidate) +
           ':' +
-          (schema?.validations ?? []).map((rule) => rule.key).join(','),
+          (Array.isArray(schema?.validations) ? schema.validations : [])
+            .map((rule: { key?: unknown } | null) => rule?.key)
+            .join(','),
       )
     },
     [apply],
