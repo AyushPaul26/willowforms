@@ -18,11 +18,14 @@ import {
   encodeRow,
   evaluateCondition,
   expressionData,
+  findLanguage,
   isRowScope,
   isRequired,
   itemLimits,
   isVisible,
   keyProblem,
+  languageTag,
+  languagesOf,
   pushRow,
   rowContext,
   readPath,
@@ -49,6 +52,7 @@ import type {
   Effect,
   EventName,
   JsonValue,
+  Language,
   PropValue,
 } from '@willowforms/core'
 
@@ -110,6 +114,13 @@ export interface NodeAttributes {
    * has to land on one.
    */
   'data-fs-row'?: string
+  /**
+   * On the root only, from the language the form is shown in, so a right-to-left form lays
+   * out right to left whatever the page's direction. Absent for a language the document
+   * does not list.
+   */
+  dir?: Language['bidi']
+  lang?: string
 }
 
 export type NodeRenderer = ComponentType<NodeRendererProps>
@@ -127,6 +138,9 @@ export interface RendererKit {
 
 interface RenderContext {
   scope: string
+  root: ComponentNode
+  lang: string | undefined
+  dir: Language['bidi'] | undefined
   revealHidden: boolean
   kit: RendererKit
   data: FormData
@@ -147,6 +161,8 @@ const NO_ERRORS: FormErrors = Object.freeze({})
 const NO_TRANSLATIONS: Record<string, string> = Object.freeze({})
 const NO_NAVIGATION: ReadonlyMap<string, NodeNavigation> = new Map()
 const NO_DATA: FormData = Object.freeze({})
+/** The renderer's own notices are English whatever language the form is shown in. */
+const NOTICE_LANGUAGE = { lang: 'en', dir: 'ltr' } as const
 
 /**
  * Unknown kinds count as reading `data`: the other guess resolves a prop against an empty
@@ -234,6 +250,7 @@ function MissingType({ node, nodeProps, error }: NodeRendererProps): ReactNode {
   return (
     <div
       {...nodeProps}
+      {...NOTICE_LANGUAGE}
       role="alert"
       style={{ padding: 8, border: '1px dashed currentColor', opacity: 0.7 }}
     >
@@ -374,6 +391,7 @@ class NodeBoundary extends Component<NodeBoundaryProps, BoundaryState> {
          * prove a kit rendered; an assertion that one did must check this too.
          */
         data-fs-failed=""
+        {...NOTICE_LANGUAGE}
         style={{ padding: 8, border: '1px dashed currentColor', opacity: 0.7 }}
       >
         <code>{this.props.node.type}</code> (key <code>{this.props.node.key}</code>) could not be
@@ -454,6 +472,8 @@ function RenderNodeBody({ node }: { node: ComponentNode }): ReactNode {
   const ctx = useRenderContext()
   const { scope, revealHidden, kit, data, errors, translations, options, onChange, dispatch } = ctx
   const row = useContext(RowCtx)
+  const isRoot = node === ctx.root
+  const { lang, dir } = ctx
 
   // Row included, or the renderer and validateForm disagree about what is on screen.
   const scoped = useMemo<EvalOptions>(
@@ -498,8 +518,10 @@ function RenderNodeBody({ node }: { node: ComponentNode }): ReactNode {
       ...(density ? { 'data-fs-density': density } : {}),
       ...(row ? { 'data-fs-row': encodeRow(row.path) } : {}),
       ...(visible ? {} : { 'data-fs-hidden': 'true' as const }),
+      ...(isRoot && lang !== undefined ? { lang } : {}),
+      ...(isRoot && dir !== undefined ? { dir } : {}),
     }),
-    [node.key, node.type, scope, visible, row, density],
+    [node.key, node.type, scope, visible, row, density, isRoot, lang, dir],
   )
 
   if (!visible && !revealHidden) return null
@@ -740,6 +762,10 @@ export function FormRenderer({
     return strings
   }, [document.translations, document.defaultLanguage, language])
 
+  const shown = findLanguage(languagesOf(document), language ?? document.defaultLanguage)
+  const lang = shown ? languageTag(shown) : undefined
+  const dir = shown?.bidi
+
   // Stable across renders, unique per instance, and the same on the server and
   // the client, which a counter or a random string would not be.
   const scope = useId()
@@ -790,6 +816,9 @@ export function FormRenderer({
   const ctx = useMemo<RenderContext>(
     () => ({
       scope,
+      root: document.root,
+      lang,
+      dir,
       revealHidden,
       kit,
       data,
@@ -803,6 +832,9 @@ export function FormRenderer({
     }),
     [
       scope,
+      document.root,
+      lang,
+      dir,
       revealHidden,
       kit,
       data,
@@ -828,7 +860,7 @@ export function FormRenderer({
 
   if (!rooted) {
     return (
-      <div role="alert" data-fs-scope={scope} data-fs-failed="">
+      <div role="alert" data-fs-scope={scope} data-fs-failed="" {...NOTICE_LANGUAGE}>
         This form has no root component.
       </div>
     )
