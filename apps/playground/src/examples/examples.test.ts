@@ -11,33 +11,39 @@ import {
 } from '@willowforms/core'
 import { htmlKit } from '@willowforms/kit-html'
 import { muiKit } from '@willowforms/kit-mui'
-import { EXAMPLES } from './index.js'
+import { EXAMPLES, UNLISTED_EXAMPLES } from './index.js'
 
 describe('playground example documents', () => {
-  it.each(EXAMPLES)('$title loads unchanged and uses components in both kits', ({ document }) => {
-    const loaded = loadDocument(JSON.parse(JSON.stringify(document)))
-    expect(loaded).toMatchObject({ ok: true })
-    expect(loaded.ok && loaded.document).toEqual(document)
-    for (const { node } of flatten(document.root)) {
-      expect(htmlKit.components.some((def) => def.type === node.type)).toBe(true)
-      expect(muiKit.components.some((def) => def.type === node.type)).toBe(true)
-    }
-    expect(evaluatorKeys(document.root)).toEqual([])
-  })
+  it.each([...EXAMPLES, ...UNLISTED_EXAMPLES])(
+    '$title loads unchanged and uses components in both kits',
+    ({ document }) => {
+      const loaded = loadDocument(JSON.parse(JSON.stringify(document)))
+      expect(loaded).toMatchObject({ ok: true })
+      expect(loaded.ok && loaded.document).toEqual(document)
+      for (const { node } of flatten(document.root)) {
+        expect(htmlKit.components.some((def) => def.type === node.type)).toBe(true)
+        expect(muiKit.components.some((def) => def.type === node.type)).toBe(true)
+      }
+      expect(evaluatorKeys(document.root)).toEqual([])
+    },
+  )
 
-  it.each(EXAMPLES)('$title has text in every language for what it translates', ({ document }) => {
-    const keys = flatten(document.root)
-      .flatMap(({ node }) => [
-        ...Object.values(node.props),
-        ...(node.schema?.validations ?? []).map((rule) => rule.message),
-      ])
-      .flatMap((value) => (typeof value === 'object' && value.kind === 'i18n' ? [value.key] : []))
+  it.each([...EXAMPLES, ...UNLISTED_EXAMPLES])(
+    '$title has text in every language for what it translates',
+    ({ document }) => {
+      const keys = flatten(document.root)
+        .flatMap(({ node }) => [
+          ...Object.values(node.props),
+          ...(node.schema?.validations ?? []).map((rule) => rule.message),
+        ])
+        .flatMap((value) => (typeof value === 'object' && value.kind === 'i18n' ? [value.key] : []))
 
-    for (const language of document.languages) {
-      const bundle = document.translations[languageTag(language)] ?? {}
-      expect(keys.filter((key) => !bundle[key])).toEqual([])
-    }
-  })
+      for (const language of document.languages) {
+        const bundle = document.translations[languageTag(language)] ?? {}
+        expect(keys.filter((key) => !bundle[key])).toEqual([])
+      }
+    },
+  )
 
   it('translates every field label and rule message in the bilingual workshop', () => {
     const { document } = EXAMPLES.find((example) => example.id === 'workshop-enrollment')!
@@ -65,8 +71,22 @@ describe('playground example documents', () => {
   })
 
   it('keeps example identifiers distinct for independent saved designs', () => {
-    expect(new Set(EXAMPLES.map((example) => example.id)).size).toBe(EXAMPLES.length)
+    const ids = [...EXAMPLES, ...UNLISTED_EXAMPLES].map((example) => example.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
+
+  it.each([htmlKit, muiKit])(
+    'catalogues every $name component but the root and Radio item',
+    (kit) => {
+      const catalogue = UNLISTED_EXAMPLES.find((example) => example.id === 'catalogue')!.document
+      const rendered = new Set(flatten(catalogue.root).map(({ node }) => node.type))
+      const missing = kit.components
+        .filter((def) => !def.root && def.type !== 'RadioItem')
+        .filter((def) => !rendered.has(def.type))
+        .map((def) => def.type)
+      expect(missing).toEqual([])
+    },
+  )
 
   it('applies conditional follow-up requirements only when requested', () => {
     const document = EXAMPLES.find((example) => example.id === 'customer-feedback')!.document

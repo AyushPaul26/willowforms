@@ -1,5 +1,6 @@
 import type { FormDocument } from '@willowforms/core'
 import { SAMPLE_DOCUMENT } from '../sample.js'
+import { catalogue } from './catalogue.js'
 import { characterSheet } from './character-sheet.js'
 import {
   customerFeedback,
@@ -108,3 +109,18 @@ export const EXAMPLES: ExampleForm[] = [
     document: workshopEnrollment,
   },
 ]
+
+// Reached only through `?example=catalogue`, for contrast runs and
+// `e2e/runtime-accessibility.spec.ts`. The gallery lists `EXAMPLES` alone. Their saved drafts are
+// ignored so a reused browser always gets the current catalogue.
+export const UNLISTED_EXAMPLES: Pick<ExampleForm, 'id' | 'title' | 'document'>[] = [
+  { id: catalogue.id, title: 'Component catalogue', document: catalogue },
+]
+
+export function isUnlisted(id: string): boolean {
+  return UNLISTED_EXAMPLES.some((example) => example.id === id)
+}
+
+export function exampleDocument(id: string): FormDocument | undefined {
+  return [...EXAMPLES, ...UNLISTED_EXAMPLES].find((example) => example.id === id)?.document
+}

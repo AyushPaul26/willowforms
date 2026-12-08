@@ -168,6 +168,21 @@ export async function transitionsEnd(page: Page): Promise<void> {
 }
 
 /**
+ * Makes the window tall enough that the canvas does not scroll. axe's colour-contrast rule skips
+ * text outside an `overflow: hidden` ancestor (the designer shell), so an audit of a long form
+ * otherwise measures only what is scrolled into view.
+ */
+export async function showWholeCanvas(page: Page): Promise<void> {
+  const surface = page.locator('.fs-canvas__surface')
+  const clipped = (): Promise<number> =>
+    surface.evaluate((element) => element.scrollHeight - element.clientHeight)
+  const size = page.viewportSize()
+  if (!size) throw new Error('The page has no fixed viewport to enlarge.')
+  await page.setViewportSize({ width: size.width, height: size.height + (await clipped()) })
+  await expect.poll(clipped).toBeLessThanOrEqual(0)
+}
+
+/**
  * Scrolls the drag source into view before measuring: `boundingBox()` gives page coordinates
  * for an element below the fold, so the press would land outside the window. Never scroll the
  * target; that moves the source out from under the press.
