@@ -82,4 +82,5 @@ Search for an existing helper by what it does before writing one. These each had
 - `str`, `num`, `bool`, `changed`, `requiredProps` (`@willowforms/renderer`): kit prop readers.
 - `fillText` (`@willowforms/renderer`): replaces `{name}` placeholders in a document's text; unknown ones stay as written.
 - `paramsText` (designer `src/panels/text.ts`), `nameOf` (designer `src/language.ts`), `copyText` (designer `src/clipboard.ts`): designer-internal.
+- `bundleFor`, `textFor` (designer `src/panels/translations.ts`): one language's bundle from a document's translations, and one key's text in it, both guarded against a malformed document.
 - `guardMode` (designer `src/panels/ConditionEditor.tsx`, internal): how Show when and Apply when read a guard, matching core: any falsy static is Never.
