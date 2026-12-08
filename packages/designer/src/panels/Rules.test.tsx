@@ -6,7 +6,7 @@ import { createEvent, fireEvent, render, screen, within } from '@testing-library
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { autoValidateKeys } from '@willowforms/core'
+import { applyRule, autoValidateKeys } from '@willowforms/core'
 import type { ComponentNode, FormDocument, Kit, PropValue, ValidationRule } from '@willowforms/core'
 import type { NodeRendererProps, RendererKit } from '@willowforms/renderer'
 
@@ -873,6 +873,7 @@ describe('a schema a paste can produce', () => {
     it.each([
       ['a key nothing recognises', { key: 'futureRule' }],
       ['a pattern whose value is not text', { key: 'pattern', value: null }],
+      ['a bound that is not a number', { key: 'minLength', value: '5' }],
       ['an entry that is not an object', null],
     ])('CONF-RULE-13: removes %s, and only it', async (_what, rule) => {
       const { user, view, latest } = await open([{ key: 'email' }, rule])
@@ -952,6 +953,56 @@ describe('a schema a paste can produce', () => {
 
       const options = within(screen.getByLabelText('Add a rule')).getAllByRole('option')
       expect(options.map((o) => o.textContent)).not.toContain('Pattern')
+    })
+
+    // Each answer would pass the rule if core read the bound '5' as the number 5.
+    it.each([
+      ['minLength', 'Minimum length', 'hello world'],
+      ['maxLength', 'Maximum length', 'hi'],
+      ['minItems', 'Minimum items', ['a', 'b', 'c', 'd', 'e', 'f']],
+      ['maxItems', 'Maximum items', ['a']],
+      ['min', 'Minimum', 7],
+      ['max', 'Maximum', 3],
+    ])(
+      'draws a %s rule whose value is not a number as one it cannot read, since core fails answers under it',
+      async (key, label, answer) => {
+        const rule = { key, value: '5' }
+        expect(applyRule(rule as ValidationRule, answer, {}), 'core').toBeDefined()
+
+        const { view } = await open([rule])
+
+        const [row] = rows(view.container)
+        expect(row?.querySelector('.fs-rule__name')?.textContent).toBe(label)
+        expect(row?.textContent).toMatch(/Every answer that is not empty fails this rule/)
+        expect(row?.querySelector('input')).toBeNull()
+        const options = within(screen.getByLabelText('Add a rule')).getAllByRole('option')
+        expect(options.map((o) => o.textContent)).not.toContain(label)
+      },
+    )
+
+    it.each([
+      ['null', { key: 'min', value: null }],
+      ['missing', { key: 'min' }],
+      ['not finite', { key: 'min', value: Number.POSITIVE_INFINITY }],
+    ])('draws a bound that is %s as one it cannot read', async (_what, rule) => {
+      expect(applyRule(rule as ValidationRule, 7, {}), 'core').toBeDefined()
+
+      const { view } = await open([rule])
+
+      const [row] = rows(view.container)
+      expect(row?.textContent).toMatch(/Every answer that is not empty fails this rule/)
+      expect(row?.querySelector('input')).toBeNull()
+    })
+
+    it('still draws a negative fractional bound as a number, which core reads', async () => {
+      const rule = { key: 'min', value: -2.5 }
+      expect(applyRule(rule as ValidationRule, -1, {}), 'core').toBeUndefined()
+
+      const { view } = await open([rule])
+
+      const [row] = rows(view.container)
+      if (!row) throw new Error('no row for the rule')
+      expect(within(row).getByLabelText('Value')).toHaveProperty('value', '-2.5')
     })
 
     it('says a guarded one fails answers only while it applies', async () => {
