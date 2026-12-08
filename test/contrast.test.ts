@@ -239,6 +239,19 @@ describe.each(
     expect(on('--fsh-muted', '--fsh-field')).toBeGreaterThanOrEqual(AA_TEXT)
   })
 
+  it('placeholder text clears AA on the field it sits in', () => {
+    const declarations = new Map(
+      styleRules(kitCss).find(({ selector }) => selector === '.fsh-input::placeholder')
+        ?.declarations,
+    )
+    const token = /^var\((--fsh-[a-z0-9-]+)\)$/.exec(declarations.get('color') ?? '')?.[1]
+    if (!token) throw new Error('kit-html.css gives .fsh-input::placeholder no colour token')
+
+    // Firefox fades a placeholder by default, and Chromium, which the browser test runs, does not.
+    expect(declarations.get('opacity'), 'the measured colour is drawn faded').toBe('1')
+    expect(on(token, '--fsh-field')).toBeGreaterThanOrEqual(AA_TEXT)
+  })
+
   it('error text clears AA, since it is the one message that must be read', () => {
     expect(on('--fsh-danger', '--fsh-surface')).toBeGreaterThanOrEqual(AA_TEXT)
     expect(on('--fsh-danger', '--fsh-field')).toBeGreaterThanOrEqual(AA_TEXT)
