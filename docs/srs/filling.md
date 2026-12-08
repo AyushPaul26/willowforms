@@ -6,16 +6,17 @@ Repeated rows and step navigation belong to `FLOW`. How labels, errors and focus
 
 ## Answers (ANS)
 
-| ID          | Requirement                                                                                                           | Pri | Verify | Status   |
-| ----------- | --------------------------------------------------------------------------------------------------------------------- | --- | ------ | -------- |
-| FILL-ANS-01 | The system shall report each change a respondent makes to an answer to the host, with the address of that answer.     | P1  | Test   | Accepted |
-| FILL-ANS-02 | The system shall display exactly the answer values the host supplies.                                                 | P1  | Test   | Accepted |
-| FILL-ANS-03 | The system shall leave an answer in the host's data when the question that collected it becomes hidden.               | P1  | Test   | Accepted |
-| FILL-ANS-04 | The system shall display the retained answer when a hidden question is shown again.                                   | P1  | Test   | Accepted |
-| FILL-ANS-05 | The system shall show a component only while its visibility condition holds for the current answers and host context. | P1  | Test   | Accepted |
-| FILL-ANS-06 | The system shall hide everything inside a hidden container.                                                           | P1  | Test   | Accepted |
-| FILL-ANS-07 | The system shall report a chosen option as the value its author declared, with its JSON type.                         | P1  | Test   | Accepted |
-| FILL-ANS-08 | The system shall display the same answer in every question that shares an answer name.                                | P2  | Test   | Accepted |
+| ID          | Requirement                                                                                                                                                         | Pri | Verify | Status   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------ | -------- |
+| FILL-ANS-01 | The system shall report each change a respondent makes to an answer to the host, with the address of that answer.                                                   | P1  | Test   | Accepted |
+| FILL-ANS-02 | The system shall display exactly the answer values the host supplies.                                                                                               | P1  | Test   | Accepted |
+| FILL-ANS-03 | The system shall leave an answer in the host's data when the question that collected it becomes hidden.                                                             | P1  | Test   | Accepted |
+| FILL-ANS-04 | The system shall display the retained answer when a hidden question is shown again.                                                                                 | P1  | Test   | Accepted |
+| FILL-ANS-05 | The system shall show a component only while its visibility condition holds for the current answers and host context.                                               | P1  | Test   | Accepted |
+| FILL-ANS-06 | The system shall hide everything inside a hidden container.                                                                                                         | P1  | Test   | Accepted |
+| FILL-ANS-07 | The system shall report a chosen option as the value its author declared, with its JSON type.                                                                       | P1  | Test   | Accepted |
+| FILL-ANS-08 | The system shall display the same answer in every question that shares an answer name.                                                                              | P2  | Test   | Accepted |
+| FILL-ANS-09 | The system shall report a chosen Radio item as its value, or the value an option declares in that spelling, never the value of an option at the position it spells. | P2  | Test   | Proposed |
 
 - FILL-ANS-01: source: docs/spec/12-api.md "What `onChange` reports is an address, not a key".
 - FILL-ANS-02: source: docs/spec/12-api.md "The host owns the data".
@@ -25,6 +26,7 @@ Repeated rows and step navigation belong to `FLOW`. How labels, errors and focus
 - FILL-ANS-06: source: docs/spec/01-document-model.md "renderWhen".
 - FILL-ANS-07: source: docs/spec/03-components.md "Selection".
 - FILL-ANS-08: source: docs/spec/01-document-model.md "dataKey"; packages/renderer/src/renderer.test.tsx "gives two components sharing a data key the same value and separate errors".
+- FILL-ANS-09: source: issue 515, where a Radio item valued `1` beside options with no value or object values submitted the second option's value and showed it checked; docs/spec/03-components.md "Selection".
 
 ## Errors shown (ERR)
 
