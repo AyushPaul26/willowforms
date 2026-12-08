@@ -430,6 +430,68 @@ describe('revealing what a condition hides', () => {
 
     expect(screen.getByLabelText('buried')).toBeTruthy()
   })
+
+  it('marks everything under a hidden container, which a person would not be shown either', () => {
+    const doc = documentOf([
+      {
+        key: 'box',
+        type: 'Screen',
+        props: {},
+        renderWhen: { kind: 'static', value: false },
+        children: [
+          field('buried'),
+          { key: 'inner', type: 'Screen', props: {}, children: [field('deeper')] },
+        ],
+      },
+      field('beside'),
+    ])
+
+    const { container } = render(
+      <FormRenderer document={doc} kit={kit} data={{}} revealHidden onChange={() => undefined} />,
+    )
+
+    const mark = (key: string): string | null | undefined =>
+      container.querySelector(`[data-fs-key="${key}"]`)?.getAttribute('data-fs-hidden')
+    expect(['box', 'buried', 'inner', 'deeper'].map(mark)).toEqual(['true', 'true', 'true', 'true'])
+    expect(mark('beside'), 'a sibling of the hidden container is shown').toBeNull()
+  })
+
+  it('takes the mark off everything under a container once its condition shows it', () => {
+    const doc = documentOf([
+      field('open'),
+      {
+        key: 'box',
+        type: 'Screen',
+        props: {},
+        renderWhen: {
+          kind: 'condition',
+          condition: {
+            op: 'eq',
+            left: { kind: 'ref', dataKey: 'open' },
+            right: { kind: 'literal', value: 'yes' },
+          },
+        },
+        children: [field('buried')],
+      },
+    ])
+    const draw = (open: string): ReactNode => (
+      <FormRenderer
+        document={doc}
+        kit={kit}
+        data={{ open }}
+        revealHidden
+        onChange={() => undefined}
+      />
+    )
+    const view = render(draw('no'))
+    const mark = (): string | null | undefined =>
+      view.container.querySelector('[data-fs-key="buried"]')?.getAttribute('data-fs-hidden')
+    expect(mark(), 'the container is not hidden to begin with').toBe('true')
+
+    view.rerender(draw('yes'))
+
+    expect(mark()).toBeNull()
+  })
 })
 
 describe('a repeater', () => {
@@ -1109,6 +1171,33 @@ describe('a component that throws while rendering', () => {
     )
 
     const fallback = container.querySelector('[data-fs-key="boom"]')
+    expect(fallback?.getAttribute('data-fs-hidden')).toBe('true')
+  })
+
+  it('marks a failed component inside a revealed container as revealed', () => {
+    expectBoom()
+    const doc = documentOf([
+      {
+        key: 'box',
+        type: 'Screen',
+        props: {},
+        renderWhen: { kind: 'static', value: false },
+        children: [{ key: 'boom', type: 'Boom', props: {} }],
+      },
+    ])
+
+    const { container } = render(
+      <FormRenderer
+        document={doc}
+        kit={boomKit}
+        data={{}}
+        revealHidden
+        onChange={() => undefined}
+      />,
+    )
+
+    const fallback = container.querySelector('[data-fs-key="boom"][data-fs-failed]')
+    expect(fallback, 'the component did not fail, so this proves nothing').not.toBeNull()
     expect(fallback?.getAttribute('data-fs-hidden')).toBe('true')
   })
 
