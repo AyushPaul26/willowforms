@@ -644,12 +644,20 @@ function RuleGuard({
         )}
 
         {when?.kind === 'computed' && (
-          <textarea
-            aria-label="Guard expression"
-            rows={2}
-            value={when.expression}
-            onChange={(event) => setWhen({ kind: 'computed', expression: event.target.value })}
-          />
+          <>
+            <textarea
+              id={id + '-computed'}
+              aria-label="Guard expression"
+              aria-describedby={evaluatorNoteId(id + '-computed')}
+              rows={2}
+              value={when.expression}
+              onChange={(event) => setWhen({ kind: 'computed', expression: event.target.value })}
+            />
+            <EvaluatorNote
+              fieldId={id + '-computed'}
+              withoutEvaluator="the rule is skipped, so it never fails a form."
+            />
+          </>
         )}
       </div>
     </div>
