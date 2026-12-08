@@ -218,7 +218,7 @@ function TranslationKeyField({
         const tag = languageTag(language)
         return [tag, textFor(bundleFor(translations, tag), value)]
       })
-      .filter(([, text]) => text !== '')
+      .filter(([tag, text]) => text !== '' && textFor(bundleFor(translations, tag), trimmed) === '')
 
     setCommitted(trimmed)
     setDraft(trimmed)
@@ -268,11 +268,8 @@ export function TranslationEditor({
           batch(() => {
             onChange({ kind: 'i18n', key: next })
 
-            // A move, not a copy: `setTranslation` deletes a key given empty text.
-            for (const [language, text] of carried) {
-              onTranslate(language, next, text)
-              onTranslate(language, value.key, '')
-            }
+            // A copy, not a move: another property may still use the old key.
+            for (const [language, text] of carried) onTranslate(language, next, text)
           })
         }
       />
