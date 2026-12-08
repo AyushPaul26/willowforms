@@ -4,7 +4,7 @@ import { createDocument } from './factory.js'
 import { toJsonSchema, unexportableRules } from './schema.js'
 import { MAX_TREE_DEPTH } from './nodes.js'
 import type { ComponentNode, FormDocument, ValidationRule } from './types.js'
-import { UNREADABLE_RULE, validateForm } from './validation.js'
+import { UNREADABLE_RULE, patternProblem, validateForm } from './validation.js'
 
 function field(
   key: string,
@@ -489,6 +489,45 @@ describe('a known rule whose parameter validation cannot use', () => {
       { key: 'mistyped', rule: 'min' },
     ])
   })
+})
+
+describe('a pattern only RE2 can read', () => {
+  it.each(['(?i)abc', '(?P<n>a)', '[[:alpha:]]+', 'a\\z', '\\Qa.b\\E', '\\pL'])(
+    'reports %s, which an ECMA-262 validator cannot compile, and exports no keyword for it',
+    (pattern) => {
+      expect(patternProblem(pattern)).toBeUndefined()
+      expect(() => new RegExp(pattern, 'u')).toThrow(SyntaxError)
+
+      const document = doc([field('a', 'string', [{ key: 'pattern', value: pattern }])])
+
+      expect(toJsonSchema(document).properties['a']).toStrictEqual({ type: 'string' })
+      expect(unexportableRules(document)).toEqual([{ key: 'a', rule: 'pattern' }])
+    },
+  )
+
+  it.each(['(?i:abc)', 'x(?s:a.b)', '(?-m:^a$)'])(
+    'reports %s, a scoped modifier engines before ES2025 cannot compile, whatever this one says',
+    (pattern) => {
+      expect(patternProblem(pattern)).toBeUndefined()
+
+      const document = doc([field('a', 'string', [{ key: 'pattern', value: pattern }])])
+
+      expect(toJsonSchema(document).properties['a']).toStrictEqual({ type: 'string' })
+      expect(unexportableRules(document)).toEqual([{ key: 'a', rule: 'pattern' }])
+    },
+  )
+
+  it.each(['^[\\p{L} ]{1,20}$', '(?:ab)+', '(?<word>\\w+)', '\\(?i:x', '\\\\'])(
+    'still exports %s, which both dialects read',
+    (pattern) => {
+      expect(patternProblem(pattern)).toBeUndefined()
+
+      const document = doc([field('a', 'string', [{ key: 'pattern', value: pattern }])])
+
+      expect(toJsonSchema(document).properties['a']?.pattern).toBe(pattern)
+      expect(unexportableRules(document)).toEqual([])
+    },
+  )
 })
 
 describe('unexportableRules and a shared data key', () => {

@@ -56,6 +56,24 @@ function readableRulesOf(node: ComponentNode): ValidationRule[] {
 
 const UNREADABLE = 'an unreadable rule'
 
+/**
+ * Asks the running engine, as ajv's default `u` flag does, so it is only as strict as that engine.
+ * Scoped modifiers such as `(?i:…)` are ES2025: they compile on Node 24 and fail on Node 22 and
+ * older browsers, so they are refused whatever this engine says. Compiled, never run, so the
+ * matcher's bounds are not needed here.
+ */
+const SCOPED_MODIFIER = /(?:^|[^\\])(?:\\\\)*\(\?[a-zA-Z-]+:/
+
+function compilesAsEcma(pattern: string): boolean {
+  if (SCOPED_MODIFIER.test(pattern)) return false
+  try {
+    new RegExp(pattern, 'u')
+    return true
+  } catch {
+    return false
+  }
+}
+
 function conditionalKeys(root: ComponentNode): Set<string> {
   const keys = new Set<string>()
   for (const { node, parentKey } of flatten(root)) {
@@ -89,6 +107,10 @@ export function unexportableRules(document: FormDocument): { key: string; rule: 
         continue
       }
       if (!hasUsableParameter(rule)) {
+        lossy.push({ key: node.key, rule: rule.key })
+        continue
+      }
+      if (rule.key === 'pattern' && !compilesAsEcma(rule.value)) {
         lossy.push({ key: node.key, rule: rule.key })
         continue
       }
@@ -226,7 +248,9 @@ function withRule(property: JsonSchemaProperty, rule: ValidationRule): JsonSchem
       if (!comparable) return property
       return { ...property, maximum: rule.value }
     case 'pattern':
-      return property.type === 'string' ? { ...property, pattern: rule.value } : property
+      return property.type === 'string' && compilesAsEcma(rule.value)
+        ? { ...property, pattern: rule.value }
+        : property
     case 'email':
       return property.type === 'string' ? { ...property, format: 'email' } : property
     case 'url':
