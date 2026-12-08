@@ -214,13 +214,16 @@ are Yes and No accepts No. See [08-validation.md](08-validation.md#the-rule-cata
 
 ### Feedback
 
-| Component  | Status | Properties                  |
-| ---------- | ------ | --------------------------- |
-| `Alert`    | Built  | `text`, `severity`, `title` |
-| `Progress` | Built  | `variant`, `value`, `label` |
+| Component  | Status | Properties                                  |
+| ---------- | ------ | ------------------------------------------- |
+| `Alert`    | Built  | `text`, `severity`, `title`, `severityText` |
+| `Progress` | Built  | `variant`, `value`, `label`                 |
 
-Both are display-only and never data-bound. `Progress` covers linear and circular through `variant`
-rather than being two components, because they are one idea with two shapes.
+Both are display-only and never data-bound.
+
+An `Alert` names its severity to a screen reader in visually hidden text before its title, because its icon is decorative and its role tells only an error from the rest. The word is `severityText`, a translatable property like any other text a kit draws. Left empty, it reads Information, Success, Warning or Error by the severity, so changing the severity leaves no stale default word. A word the author sets, translated or not, is one word for every severity: changing the severity, or computing it, leaves that word as written, just as it leaves the title. The word is always read, so a title that also names the severity is heard twice.
+
+`Progress` covers linear and circular through `variant` rather than being two components, because they are one idea with two shapes.
 
 ### Navigation
 
