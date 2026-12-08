@@ -6,7 +6,7 @@ import { createEvent, fireEvent, render, screen, within } from '@testing-library
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { applyRule, autoValidateKeys, prop } from '@willowforms/core'
+import { DEFAULT_MESSAGES, applyRule, autoValidateKeys, prop } from '@willowforms/core'
 import type { ComponentNode, FormDocument, Kit, PropValue, ValidationRule } from '@willowforms/core'
 import type { NodeRendererProps, RendererKit } from '@willowforms/renderer'
 
@@ -128,6 +128,10 @@ function ruleRows(container: HTMLElement): [HTMLElement, HTMLElement, ...HTMLEle
   if (!first || !second) throw new Error(`expected two rule rows, found ${rows.length}`)
   return [first, second, ...rest]
 }
+
+/** Not by label: the label gains a hidden "(modified)" once the message is the author's own. */
+const messageBox = (scope: HTMLElement = document.body): HTMLInputElement =>
+  within(scope).getByRole<HTMLInputElement>('textbox', { name: /^Message/ })
 
 function removeNames(container: HTMLElement): (string | null)[] {
   return within(rulesPanel(container))
@@ -468,12 +472,60 @@ describe('rules editor', () => {
     expect(rulesAt(latest(), 'email')).toEqual([{ key: 'matches', field: 'password' }])
   })
 
+  it('CONF-RULE-07: offers the default message until the author writes their own, and Reset returns to it', async () => {
+    const { user, view, selectRow, openRules, latest } = setup([{ key: 'required' }])
+
+    await selectRow('email')
+    await openRules()
+    const rule = rulesPanel(view.container)
+    const message = messageBox(rule)
+    expect(message.value).toBe('')
+    expect(message.placeholder).toBe(DEFAULT_MESSAGES.required)
+    expect(within(rule).queryByRole('button', { name: 'Reset Message' })).toBeNull()
+
+    await user.type(message, 'Tell us your email')
+    expect(rulesAt(latest(), 'email')).toEqual([
+      { key: 'required', message: { kind: 'static', value: 'Tell us your email' } },
+    ])
+
+    await user.click(within(rule).getByRole('button', { name: 'Reset Message' }))
+    expect(rulesAt(latest(), 'email')).toEqual([{ key: 'required' }])
+    expect(messageBox(rule).value).toBe('')
+  })
+
+  it('reads a plain-text message as custom text and an empty one as the default', async () => {
+    const { view, selectRow, openRules } = setup([
+      { key: 'required', message: 'Needed' },
+      { key: 'email', message: { kind: 'static', value: '' } },
+    ])
+
+    await selectRow('email')
+    await openRules()
+    const [required, email] = ruleRows(view.container)
+
+    expect(messageBox(required).value).toBe('Needed')
+    expect(within(required).getByRole('button', { name: 'Reset Message' })).toBeTruthy()
+    expect(messageBox(email).value).toBe('')
+    expect(within(email).queryByRole('button', { name: 'Reset Message' })).toBeNull()
+  })
+
+  it('names a stored expression message in the picker rather than offering it as text', async () => {
+    const { selectRow, openRules } = setup([
+      { key: 'required', message: { kind: 'computed', expression: "'Needed'" } },
+    ])
+
+    await selectRow('email')
+    await openRules()
+
+    expect(screen.getByLabelText<HTMLSelectElement>('Message binding').value).toBe('computed')
+  })
+
   it('drops the message key rather than storing an empty string', async () => {
     const { user, selectRow, openRules, latest } = setup([{ key: 'required', message: 'Needed' }])
 
     await selectRow('email')
     await openRules()
-    await user.clear(screen.getByLabelText('Custom message'))
+    await user.clear(messageBox())
 
     expect(rulesAt(latest(), 'email')).toEqual([{ key: 'required' }])
   })
@@ -483,7 +535,7 @@ describe('rules editor', () => {
 
     await selectRow('email')
     await openRules()
-    await user.selectOptions(screen.getByLabelText('Message'), 'i18n')
+    await user.selectOptions(screen.getByLabelText('Message binding'), 'i18n')
     await user.type(screen.getByLabelText('English'), 'Email is required')
 
     expect(rulesAt(latest(), 'email')).toEqual([
@@ -503,8 +555,8 @@ describe('rules editor', () => {
     await selectRow('email')
     await openRules()
     const [first, second] = ruleRows(view.container)
-    await user.selectOptions(within(first).getByLabelText('Message'), 'i18n')
-    await user.selectOptions(within(second).getByLabelText('Message'), 'i18n')
+    await user.selectOptions(within(first).getByLabelText('Message binding'), 'i18n')
+    await user.selectOptions(within(second).getByLabelText('Message binding'), 'i18n')
     await user.type(within(first).getByLabelText('English'), 'Too short')
 
     expect(rulesAt(latest(), 'email')).toEqual([
@@ -523,7 +575,10 @@ describe('rules editor', () => {
 
     await selectRow('email')
     await openRules()
-    await user.selectOptions(within(ruleRows(view.container)[1]).getByLabelText('Message'), 'i18n')
+    await user.selectOptions(
+      within(ruleRows(view.container)[1]).getByLabelText('Message binding'),
+      'i18n',
+    )
 
     expect(rulesAt(latest(), 'email')[1]?.message).toEqual({
       kind: 'i18n',
@@ -538,7 +593,7 @@ describe('rules editor', () => {
 
     await selectRow('email')
     await openRules()
-    await user.selectOptions(screen.getByLabelText('Message'), 'i18n')
+    await user.selectOptions(screen.getByLabelText('Message binding'), 'i18n')
 
     expect(rulesAt(latest(), 'email')[0]?.message).toEqual({
       kind: 'i18n',
@@ -556,7 +611,7 @@ describe('rules editor', () => {
 
     await selectRow('email')
     await openRules()
-    await user.selectOptions(screen.getByLabelText('Message'), 'i18n')
+    await user.selectOptions(screen.getByLabelText('Message binding'), 'i18n')
 
     expect(rulesAt(latest(), 'email')[0]?.message).toEqual({
       kind: 'i18n',
@@ -896,13 +951,13 @@ describe('a schema a paste can produce', () => {
       await selectRow('email')
       await openRules()
 
-      await user.selectOptions(within(emailRow(view.container)).getByLabelText('Message'), 'custom')
+      await user.type(messageBox(emailRow(view.container)), '!')
 
       expect(rulesAt(latest(), 'email')).toEqual([
         { key: 'required' },
         { key: 'futureRule' },
         { key: 'pattern', value: null },
-        { key: 'email', message: { kind: 'static', value: expect.any(String) } },
+        { key: 'email', message: { kind: 'static', value: '!' } },
       ])
     })
 
