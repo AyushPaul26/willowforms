@@ -15,6 +15,8 @@ editor.
 | Actions    | Built  | The selected component's `events`              |
 | Rules      | Built  | The selected component's `schema.validations`  |
 
+At the pane's 240px minimum the four tabs do not fit on one line, so the strip wraps onto a second, as every tab strip does when it runs out of room. A strip that overflowed would scroll the pane sideways, cutting off a tab or, once Rules is chosen, the start of every label.
+
 A third tab used to hold form settings. It has moved to the left pane, because it belongs to the document
 rather than the selection. See [04-shell.md](04-shell.md#tabbed-left-pane).
 
