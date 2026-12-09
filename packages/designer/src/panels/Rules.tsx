@@ -15,6 +15,7 @@ import {
   languagesOf,
   matchesFieldType,
   patternProblem,
+  schemaPattern,
 } from '@willowforms/core'
 import { optionValuesOf } from '../store.js'
 import type { DesignerApi } from '../store.js'
@@ -34,6 +35,9 @@ interface RuleDef {
   parameter: Parameter
   hint?: string
 }
+
+const NOT_EXPORTED =
+  "Exported JSON Schema cannot read this pattern's syntax, so it leaves the pattern out. Write it in syntax RE2 and every JavaScript engine read, such as \\p{L} for \\pL, [Aa] for (?i)a or (?i:a), and $ for \\z."
 
 const RULES: RuleDef[] = [
   { key: 'required', label: 'Required', parameter: 'none' },
@@ -495,6 +499,8 @@ function RuleRow({
   const def = BY_KEY.get(rule.key)
   const id = idBase + '-fs-rule-' + String(index)
   const label = numbered(ruleName(rule), ordinal)
+  const problem = rule.key === 'pattern' ? patternProblem(rule.value) : undefined
+  const unread = rule.key === 'pattern' && !problem && schemaPattern(rule.value) === undefined
 
   return (
     <li className="fs-rule">
@@ -524,17 +530,19 @@ function RuleRow({
               id={id + '-value'}
               type="text"
               value={rule.value}
-              aria-invalid={rule.key === 'pattern' && patternProblem(rule.value) ? true : undefined}
+              aria-invalid={problem ? true : undefined}
               aria-describedby={
-                rule.key === 'pattern' && patternProblem(rule.value)
-                  ? id + '-value-error'
-                  : undefined
+                problem ? id + '-value-error' : unread ? id + '-value-export' : undefined
               }
               onChange={(e) => onChange({ ...rule, value: e.target.value })}
             />
-            {rule.key === 'pattern' && patternProblem(rule.value) ? (
+            {problem ? (
               <p id={id + '-value-error'} className="fs-prop-row__error" role="alert">
-                {patternProblem(rule.value)}
+                {problem}
+              </p>
+            ) : unread ? (
+              <p id={id + '-value-export'} className="fs-prop-row__hint">
+                {NOT_EXPORTED}
               </p>
             ) : null}
           </div>
