@@ -31,12 +31,13 @@ export interface JsonSchemaProperty {
 
   minItems?: number
   maxItems?: number
+  maxProperties?: number
   minimum?: number
   maximum?: number
   pattern?: string
   /** Holds each pattern after the first, as `{ pattern }`. */
   allOf?: { pattern: string }[]
-  /** On a question that may be left empty: an empty answer, or the keywords that would refuse one. */
+  /** On a question that may be left empty: an empty answer of any type, or the typed property. */
   anyOf?: JsonSchemaProperty[]
   items?: JsonSchemaProperty
   properties?: Record<string, JsonSchemaProperty>
@@ -361,24 +362,29 @@ const BLANK_TEXT =
   '^[\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]*$'
 
 /**
- * Validation passes every rule but `required` on an empty answer, and `submittedData` keeps a
- * visible field's blank text or empty list, so the keywords that would refuse one are offered
- * beside it.
+ * Every answer `isEmpty` counts as empty, one type per branch because Ajv's strict mode refuses a
+ * union `type`. A repeater's list is `null` or rows, and anything else fails as `NOT_A_LIST`, so
+ * it offers only `null`. Built fresh each time: the export is the caller's to change.
  */
-function acceptingEmpty(property: JsonSchemaProperty): JsonSchemaProperty {
-  if (property.type === 'array') {
-    const { minItems, ...rest } = property
-    return minItems === undefined ? property : { ...rest, anyOf: [{ maxItems: 0 }, { minItems }] }
-  }
-  if (property.type !== 'string') return property
-  const { minLength, maxLength, pattern, allOf, format, ...rest } = property
-  const refusing = Object.fromEntries(
-    Object.entries({ minLength, maxLength, pattern, allOf, format }).filter(
-      ([, value]) => value !== undefined,
-    ),
-  ) as JsonSchemaProperty
-  if (Object.keys(refusing).length === 0) return property
-  return { ...rest, anyOf: [{ pattern: BLANK_TEXT }, refusing] }
+function emptyAnswers(rows: boolean): JsonSchemaProperty[] {
+  if (rows) return [{ type: 'null' }]
+  return [
+    { type: 'null' },
+    { type: 'string', pattern: BLANK_TEXT },
+    { type: 'array', maxItems: 0 },
+    { type: 'object', maxProperties: 0 },
+  ]
+}
+
+/**
+ * Validation passes every rule but `required`, and the type check, on an empty answer, and
+ * `submittedData` keeps a visible field's `null`, blank text or empty list, so the empty answers
+ * are offered beside the typed property.
+ */
+function acceptingEmpty(property: JsonSchemaProperty, rows: boolean): JsonSchemaProperty {
+  const { title, ...typed } = property
+  const accepting: JsonSchemaProperty = { anyOf: [...emptyAnswers(rows), typed] }
+  return title === undefined ? accepting : { title, ...accepting }
 }
 
 function titleOf(node: ComponentNode): string | undefined {
@@ -405,7 +411,8 @@ export function toJsonSchema(document: FormDocument): JsonSchema {
     const items: JsonSchemaProperty = { type: 'object', properties: row.properties }
     if (row.required.length > 0) items.required = row.required
 
-    const rows: JsonSchemaProperty = { type: 'array', items }
+    // The root's own rules are reported, never exported, so it is never required here.
+    const rows = acceptingEmpty({ type: 'array', items }, true)
     const dataKey = dataKeyOf(document.root)
     const schema: JsonSchema = {
       $schema: DRAFT,
@@ -438,6 +445,8 @@ function objectFor(
     JsonSchemaProperty
   >
   const required: string[] = []
+  /** The data keys whose property, as last written, is a repeater's list of rows. */
+  const lists = new Set<string>()
 
   const visit = (node: ComponentNode, depth: number): void => {
     // The document may be ungated, so the walk is bounded like `validateDocument`.
@@ -471,10 +480,12 @@ function objectFor(
       const items: JsonSchemaProperty = { type: 'object', properties: row.properties }
       if (row.required.length > 0) items.required = row.required
       properties[dataKey] = { ...property, items }
+      lists.add(dataKey)
       return
     }
 
     properties[dataKey] = property
+    lists.delete(dataKey)
     for (const child of childNodesOf(node)) visit(child, depth + 1)
   }
 
@@ -486,7 +497,9 @@ function objectFor(
   // Per data key, not per component: components sharing one write one answer, and the form
   // refuses it empty if any of them requires it.
   for (const [dataKey, property] of Object.entries(properties)) {
-    if (!required.includes(dataKey)) properties[dataKey] = acceptingEmpty(property)
+    if (!required.includes(dataKey)) {
+      properties[dataKey] = acceptingEmpty(property, lists.has(dataKey))
+    }
   }
 
   // Spread on the way out, so a caller gets an ordinary object that still
