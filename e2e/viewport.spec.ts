@@ -1,5 +1,6 @@
 // A narrowed canvas frame can break positional arithmetic that only a browser measures.
 
+import type { Page } from '@playwright/test'
 import { dragOnto, expect, test } from './harness.js'
 
 const frame = '.fs-canvas__frame'
@@ -34,6 +35,58 @@ test('tablet and mobile narrow the frame to their own widths', async ({ designer
   await designer.page.getByRole('button', { name: 'Mobile' }).click()
   await expect(box).toHaveAttribute('data-fs-viewport', 'mobile')
   expect(Math.round((await box.boundingBox())?.width ?? 0)).toBe(390)
+})
+
+interface ViewportRow {
+  endGap: number
+  sharing: (string | null)[]
+  tops: number
+  heights: number[]
+}
+
+async function viewportRow(page: Page, width: number): Promise<ViewportRow> {
+  await page.setViewportSize({ width, height: 844 })
+  const group = page.getByRole('group', { name: 'Viewport' })
+  await expect(group.getByRole('button')).toHaveCount(4)
+
+  return group.evaluate((own) => {
+    const parent = own.parentElement
+    if (!parent) throw new Error('the viewport switch has no parent')
+    const box = own.getBoundingClientRect()
+    const buttons = [...own.querySelectorAll('button')].map((one) => one.getBoundingClientRect())
+    return {
+      endGap:
+        parent.getBoundingClientRect().right -
+        parseFloat(getComputedStyle(parent).paddingRight) -
+        box.right,
+      sharing: [...parent.children]
+        .filter((child) => child !== own)
+        .filter((child) => {
+          const other = child.getBoundingClientRect()
+          return other.height > 0 && other.bottom > box.top && other.top < box.bottom
+        })
+        .map((child) => child.textContent),
+      tops: new Set(buttons.map((one) => Math.round(one.top))).size,
+      heights: buttons.map((one) => one.height),
+    }
+  })
+}
+
+test('on a phone the viewport switch fills the rest of its toolbar row, with buttons tall enough to tap', async ({
+  designer,
+}) => {
+  const row = await viewportRow(designer.page, 390)
+  expect(Math.abs(row.endGap)).toBeLessThanOrEqual(1)
+  expect(row.tops).toBe(1)
+  for (const height of row.heights) expect(height).toBeGreaterThanOrEqual(40)
+})
+
+test('on a wide toolbar the viewport switch stays compact beside the other controls', async ({
+  designer,
+}) => {
+  const row = await viewportRow(designer.page, 1280)
+  expect(row.sharing.length, 'controls on the viewport row').toBeGreaterThan(0)
+  for (const height of row.heights) expect(height).toBeLessThan(40)
 })
 
 test('only one viewport is pressed at a time', async ({ designer }) => {
