@@ -49,6 +49,9 @@ const BLANK = EMPTY_ANSWERS.find((branch) => branch.type === 'string')?.pattern 
 const SPACE = BLANK.slice(2, -3)
 const EMAIL_PATTERN = `^[^${SPACE}@]+@[^${SPACE}@][^${SPACE}@.]*\\.[^${SPACE}@]+$`
 
+/** The text a required text question must hold: a character the blank text's class does not (DOC-SCH-17). */
+const NOT_BLANK = `^[${SPACE}]*[^${SPACE}][\\s\\S]*$`
+
 /** A repeater's list is `null` or rows; anything else is `NOT_A_LIST`, empty or not. */
 const NO_ROWS = [{ type: 'null' }]
 
@@ -89,6 +92,14 @@ const schemaAccepts = (document: FormDocument, data: Record<string, JsonValue>):
 
 const formAccepts = (document: FormDocument, data: Record<string, JsonValue>): boolean =>
   Object.keys(validateForm(document.root, data)).length === 0
+
+/** Each answer to field `a` that the form or the schema accepts, labelled with which. */
+function acceptedByEither(document: FormDocument, answers: JsonValue[]): string[] {
+  return answers.flatMap((answer) => [
+    ...(formAccepts(document, { a: answer }) ? [`form: ${JSON.stringify(answer)}`] : []),
+    ...(schemaAccepts(document, { a: answer }) ? [`schema: ${JSON.stringify(answer)}`] : []),
+  ])
+}
 
 /** Field `a` loses no rule but `required`, and the schema judges each answer to it as the form does. */
 function expectJudgedAsForm(document: FormDocument, answers: JsonValue[]): void {
@@ -938,10 +949,7 @@ describe('DOC-SCH-15: an empty answer of any type to a question that may be left
     (_, node) => {
       const document = documentWith([node])
 
-      for (const answer of empties) {
-        expect(formAccepts(document, { a: answer }), JSON.stringify(answer)).toBe(false)
-        expect(schemaAccepts(document, { a: answer }), JSON.stringify(answer)).toBe(false)
-      }
+      expect(acceptedByEither(document, empties)).toEqual([])
     },
   )
 
@@ -1113,6 +1121,130 @@ describe('DOC-SCH-16: an answer the form accepts under email or url, or for a da
       )
     }
     expect(formAccepts(document, { a: 'tomorrow' })).toBe(false)
+  })
+})
+
+describe('DOC-SCH-17: an empty answer to a required question', () => {
+  const blanks: JsonValue[] = [
+    '',
+    '   ',
+    '\t\n\r',
+    String.fromCharCode(0xa0, 0x2028, 0x3000, 0xfeff),
+  ]
+  const empties: JsonValue[] = [null, ...blanks, [], {}]
+  const required: ValidationRule[] = [{ key: 'required' }]
+
+  it.each([
+    ['string', ['abc', ' a ', String.fromCharCode(0x85), 5, ['x'], { a: 1 }]],
+    ['file', ['data:,x', 5]],
+    ['date', ['2026-01-02', 'abc', 5]],
+    ['array', [['x'], [null], 'abc', { a: 1 }]],
+    ['object', [{ a: 1 }, { a: null }, 'abc', ['x']]],
+  ] as ['string' | 'file' | 'date' | 'array' | 'object', JsonValue[]][])(
+    'refuses in the schema every empty answer the form refuses to a required %s question, and judges the rest as the form does',
+    (type, filled) => {
+      const document = documentWith([field('a', type, required)])
+
+      expect(acceptedByEither(document, empties)).toEqual([])
+      expectJudgedAsForm(document, filled)
+    },
+  )
+
+  it.each(['string', 'array', 'object'] as const)(
+    'still accepts in the schema every empty answer to the same %s question when it is optional',
+    (type) => {
+      const document = documentWith([field('a', type)])
+
+      for (const answer of empties) {
+        expect(schemaAccepts(document, { a: answer }), JSON.stringify(answer)).toBe(true)
+      }
+    },
+  )
+
+  it('refuses blank text for a required date where the validator treats format as a note', () => {
+    const noFormats = new Ajv2020({ allErrors: true, strict: true, validateFormats: false })
+    const schema = toJsonSchema(documentWith([field('a', 'date', required)]))
+
+    for (const answer of blanks) {
+      expect(noFormats.validate(schema, { a: answer }), JSON.stringify(answer)).toBe(false)
+    }
+    expect(noFormats.validate(schema, { a: '2026-01-02' })).toBe(true)
+  })
+
+  it('reads the pattern the same where a validator matches the whole text instead of searching', () => {
+    const pattern = toJsonSchema(documentWith([field('a', 'string', required)])).properties['a']
+      ?.pattern
+    const whole = new RegExp(`^(?:${pattern ?? ''})$`, 'u')
+
+    expect(whole.test(' a b ')).toBe(true)
+    expect(whole.test('   ')).toBe(false)
+  })
+
+  it('keeps a required text question pattern beside the one that refuses blank text', () => {
+    const document = documentWith([
+      field('a', 'string', [{ key: 'required' }, { key: 'pattern', value: '^[a-z ]*$' }]),
+    ])
+
+    expect(toJsonSchema(document).properties['a']).toStrictEqual({
+      type: 'string',
+      pattern: '^[a-z ]*$',
+      allOf: [{ pattern: NOT_BLANK }],
+    })
+    expectJudgedAsForm(document, ['', '   ', ' ab ', 'abc', 'ABC'])
+  })
+
+  it('asks a required list for one item, or the stricter bound a rule sets', () => {
+    const atLeastNone = documentWith([
+      field('a', 'array', [...required, { key: 'minItems', value: 0 }]),
+    ])
+    const atLeastThree = documentWith([
+      field('a', 'array', [...required, { key: 'minItems', value: 3 }]),
+    ])
+
+    expect(toJsonSchema(atLeastNone).properties['a']?.minItems).toBe(1)
+    expect(toJsonSchema(atLeastThree).properties['a']?.minItems).toBe(3)
+    expectJudgedAsForm(atLeastNone, [[], ['x']])
+    expectJudgedAsForm(atLeastThree, [[], ['x', 'y'], ['x', 'y', 'z']])
+  })
+
+  const repeater = (rules: ValidationRule[], rowRules: ValidationRule[] = []): ComponentNode => ({
+    key: 'orderList',
+    dataKey: 'orders',
+    type: 'Repeater',
+    props: {},
+    schema: { type: 'array', validations: rules },
+    children: [{ ...field('item', 'string', rowRules), dataKey: 'sku' }],
+  })
+
+  it('refuses in the schema no rows for a required repeater, as the form does', () => {
+    const document = documentWith([repeater(required)])
+
+    for (const orders of [null, [], {}, '  ']) {
+      expect(formAccepts(document, { orders }), JSON.stringify(orders)).toBe(false)
+      expect(schemaAccepts(document, { orders }), JSON.stringify(orders)).toBe(false)
+    }
+    expect(formAccepts(document, { orders: [{ sku: 'x' }] })).toBe(true)
+    expect(schemaAccepts(document, { orders: [{ sku: 'x' }] })).toBe(true)
+  })
+
+  it('refuses in the schema blank text for a required question in a row, as the form does', () => {
+    const document = documentWith([repeater([], required)])
+
+    for (const sku of ['', '   ', 'x']) {
+      const data = { orders: [{ sku }] }
+      expect(schemaAccepts(document, data), JSON.stringify(sku)).toBe(formAccepts(document, data))
+    }
+    expect(schemaAccepts(document, { orders: [{ sku: '   ' }] })).toBe(false)
+  })
+
+  it('refuses blank text for an answer any component sharing its data key requires', () => {
+    const document = documentWith([
+      { ...field('first', 'string', required), dataKey: 'a' },
+      { ...field('second', 'string'), dataKey: 'a' },
+    ])
+
+    expect(acceptedByEither(document, ['', '   '])).toEqual([])
+    expect(schemaAccepts(document, { a: 'x' })).toBe(true)
   })
 })
 
@@ -1323,7 +1455,7 @@ describe('a repeater in the exported schema', () => {
       minItems: 1,
       items: {
         type: 'object',
-        properties: { sku: { type: 'string' }, qty: { type: 'number' } },
+        properties: { sku: { type: 'string', pattern: NOT_BLANK }, qty: { type: 'number' } },
         required: ['sku'],
       },
     })
@@ -1344,7 +1476,7 @@ describe('a repeater in the exported schema', () => {
     const plain = documentWith()
     plain.root.children = [plain.root.children?.[0] as never]
     const schema = exportOf(plain)
-    expect(schema.properties).toEqual({ email: { type: 'string' } })
+    expect(schema.properties).toEqual({ email: { type: 'string', pattern: NOT_BLANK } })
     expect(schema.required).toEqual(['email'])
   })
 })
