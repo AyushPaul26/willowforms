@@ -110,7 +110,11 @@ nonce the page's policy names.
 
 `navigation` leaves state with the host. Its optional `path` defaults to `step`, and `onNavigate(value)`
 receives the previous or next reachable context value. The renderer evaluates branches from the current
-answers and the kits display position without a potentially false total.
+answers and the kits display position without a potentially false total. If the respondent uses Back
+or Next while focus is in the form, focus moves to the new step once the host accepts it, unless
+focus has already moved elsewhere.
+With the standard kits, a persistent polite region announces the new position without introducing
+another Tab stop.
 
 The host may hold the current step in local state or its existing router. WillowForms provides neither routing nor a branching workflow engine. The built-in display remains position-only; a host may show a known total for a fixed linear form.
 

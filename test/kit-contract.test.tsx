@@ -2057,7 +2057,7 @@ describe.each(KITS)('$name controlled step navigation', ({ kit, renderers }) => 
     const back = screen.getByRole('button', { name: 'Back' })
     const next = screen.getByRole('button', { name: 'Next' })
     expect(screen.getByText('First step')).toBeTruthy()
-    expect(screen.getByText('Step 1')).toBeTruthy()
+    expect(screen.getByText('Step 1', { selector: '[data-fs-step-position]' })).toBeTruthy()
     expect(back.hasAttribute('disabled')).toBe(true)
     expect(next.hasAttribute('disabled')).toBe(false)
 
@@ -2066,7 +2066,7 @@ describe.each(KITS)('$name controlled step navigation', ({ kit, renderers }) => 
     expect(screen.queryByText('First step')).toBeNull()
     expect(screen.queryByText('Second step')).toBeNull()
     expect(screen.getByText('Third step')).toBeTruthy()
-    expect(screen.getByText('Step 2')).toBeTruthy()
+    expect(screen.getByText('Step 2', { selector: '[data-fs-step-position]' })).toBeTruthy()
     const lastBack = screen.getByRole('button', { name: 'Back' })
     const lastNext = screen.getByRole('button', { name: 'Next' })
     expect(lastBack.hasAttribute('disabled')).toBe(false)

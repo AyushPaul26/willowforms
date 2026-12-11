@@ -260,7 +260,7 @@ function StepNode({ props, nodeProps, children, navigation }: NodeRendererProps)
           >
             {str(props['backText'], STEP_TEXT.backText)}
           </Button>
-          <Typography component="span" variant="body2" aria-live="polite">
+          <Typography component="span" variant="body2" data-fs-step-position="">
             {fillText(str(props['positionText'], STEP_TEXT.positionText), {
               number: String(navigation.position),
             })}

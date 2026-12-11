@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => ({
         main: page('index.html'),
         twoForms: page('two-forms.html'),
         directionHost: page('direction-host.html'),
+        stepHost: page('step-host.html'),
       },
     },
   },

@@ -8,7 +8,7 @@ import {
   useMemo,
   useRef,
 } from 'react'
-import type { ComponentType, ErrorInfo, ReactNode } from 'react'
+import type { ComponentType, ErrorInfo, ReactNode, RefObject } from 'react'
 import {
   isRecord,
   MAX_ROWS,
@@ -101,6 +101,8 @@ export interface NodeAttributes {
   'data-fs-density'?: FormDensity
   'data-fs-key': string
   'data-fs-type': string
+  /** A step accepts programmatic focus without becoming an additional Tab stop. */
+  tabIndex?: -1
   /**
    * Set when this node's `renderWhen`, or an enclosing component's, says hide it but the host
    * asked to see it anyway. Absent otherwise, so `[data-fs-hidden]` selects exactly the nodes a
@@ -492,6 +494,7 @@ function RenderNodeBody({ node }: { node: ComponentNode }): ReactNode {
   const { scope, revealHidden, kit, data, errors, translations, options, onChange, dispatch } = ctx
   const row = useContext(RowCtx)
   const isRoot = node === ctx.root
+  const receivesStepFocus = node.type === 'Step' && ctx.navigation.has(node.key)
   const { lang, dir } = ctx
 
   // Row included, or the renderer and validateForm disagree about what is on screen.
@@ -535,13 +538,14 @@ function RenderNodeBody({ node }: { node: ComponentNode }): ReactNode {
       'data-fs-key': node.key,
       'data-fs-type': node.type,
       'data-fs-scope': scope,
+      ...(receivesStepFocus ? { tabIndex: -1 as const } : {}),
       ...(density ? { 'data-fs-density': density } : {}),
       ...(row ? { 'data-fs-row': encodeRow(row.path) } : {}),
       ...(hidden ? { 'data-fs-hidden': 'true' as const } : {}),
       ...(isRoot && lang !== undefined ? { lang } : {}),
       ...(isRoot && dir !== undefined ? { dir } : {}),
     }),
-    [node.key, node.type, scope, hidden, row, density, isRoot, lang, dir],
+    [node.key, node.type, scope, receivesStepFocus, hidden, row, density, isRoot, lang, dir],
   )
 
   if (!visible && !revealHidden) return null
@@ -717,6 +721,59 @@ function navigationFor(
   )
 }
 
+const STEP_STATUS_CSS =
+  '[data-fs-step-status]{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
+
+function useStepFeedback(
+  scope: string,
+  current: JsonValue | undefined,
+  onNavigate: FormNavigation['onNavigate'] | undefined,
+): { status: RefObject<HTMLSpanElement | null>; request: FormNavigation['onNavigate'] } {
+  const status = useRef<HTMLSpanElement>(null)
+  const previous = useRef(current)
+  const pending = useRef<{ destination: JsonValue; origin: Element } | null>(null)
+
+  const request = useCallback(
+    (destination: JsonValue): void => {
+      const origin = status.current?.ownerDocument.activeElement
+      const owner = origin?.closest('[data-fs-scope]')?.getAttribute('data-fs-scope')
+      pending.current = origin && owner === scope ? { destination, origin } : null
+      onNavigate?.(destination)
+    },
+    [scope, onNavigate],
+  )
+
+  useEffect(() => {
+    if (same(previous.current, current)) return
+    previous.current = current
+    const requested = pending.current
+    pending.current = null
+    const region = status.current
+    if (!region) return
+    const steps = region.parentElement?.querySelectorAll<HTMLElement>(
+      '[data-fs-type="Step"][tabindex="-1"]:not([data-fs-hidden])',
+    )
+    const next = Array.from(steps ?? []).find(
+      (step) => step.getAttribute('data-fs-scope') === scope,
+    )
+    const label = next?.querySelector('[data-fs-step-position]')?.textContent ?? ''
+    region.textContent = label
+
+    // A host may move focus itself, or the user may have moved on during an async navigation.
+    // Restore focus only after a request from this form has actually replaced its focused step.
+    const { activeElement, body } = region.ownerDocument
+    if (
+      requested &&
+      same(requested.destination, current) &&
+      (activeElement === requested.origin || activeElement === body)
+    ) {
+      next?.focus()
+    }
+  }, [current, scope])
+
+  return { status, request }
+}
+
 export interface FormRendererProps {
   document: FormDocument
   kit: RendererKit
@@ -821,19 +878,18 @@ export function FormRenderer({
   const scope = instance + digest
 
   const options = useMemo<EvalOptions>(() => ({ evaluate, context }), [evaluate, context])
+  const path = navigation?.path ?? 'step'
+  const { status, request } = useStepFeedback(
+    scope,
+    navigation ? readPath(context, path) : undefined,
+    navigation?.onNavigate,
+  )
   const nodeNavigation = useMemo(
     () =>
       navigation
-        ? navigationFor(
-            document.root,
-            data,
-            context,
-            navigation.path ?? 'step',
-            navigation.onNavigate,
-            evaluate,
-          )
+        ? navigationFor(document.root, data, context, path, request, evaluate)
         : NO_NAVIGATION,
-    [document.root, data, context, navigation, evaluate],
+    [document.root, data, context, navigation, path, request, evaluate],
   )
   const dispatch = useCallback(
     (node: ComponentNode, event: EventName, address: string, value?: JsonValue): void => {
@@ -913,7 +969,20 @@ export function FormRenderer({
   return (
     <Ctx.Provider value={ctx}>
       {/* No default nonce: one this library made up would not match the host's CSP header. */}
-      {sheet && <style {...(nonce === undefined ? {} : { nonce })}>{sheet}</style>}
+      {(sheet || navigation) && (
+        <style {...(nonce === undefined ? {} : { nonce })}>
+          {sheet + (navigation ? STEP_STATUS_CSS : '')}
+        </style>
+      )}
+      {navigation && (
+        <span
+          ref={status}
+          data-fs-step-status=""
+          aria-live="polite"
+          aria-atomic="true"
+          lang={lang}
+        />
+      )}
       <DensityCtx.Provider value={undefined}>
         <HiddenCtx.Provider value={false}>
           <RenderNode node={document.root} />

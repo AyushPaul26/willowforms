@@ -153,7 +153,7 @@ function Step({ props, nodeProps, children, navigation }: NodeRendererProps): Re
           >
             {str(props['backText'], STEP_TEXT.backText)}
           </button>
-          <span aria-live="polite">
+          <span data-fs-step-position="">
             {fillText(str(props['positionText'], STEP_TEXT.positionText), {
               number: String(navigation.position),
             })}
